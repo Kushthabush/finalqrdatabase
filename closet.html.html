@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Closet Mini Database + QR Codes (Autosave Version)</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Arial, sans-serif;
+      background: #f4f4f4;
+      padding: 20px;
+      display: flex;
+      justify-content: center;
+    }
+    .wrapper { width: 100%; max-width: 900px; }
+    .card {
+      background: #ffffff;
+      border-radius: 12px;
+      padding: 20px;
+      margin-bottom: 20px;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.08);
+    }
+    .hidden { display: none; }
+    table {
+      width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 14px;
+    }
+    th, td {
+      padding: 8px; border-bottom: 1px solid #ddd; text-align: left;
+    }
+    th { background: #f0f0f0; }
+    input, textarea {
+      width: 100%; padding: 8px; border-radius: 8px; border: 1px solid #ccc;
+      margin-top: 6px; margin-bottom: 12px; font-size: 14px;
+    }
+    button {
+      padding: 8px 14px; border-radius: 8px; border: none;
+      background: #007bff; color: white; cursor: pointer; font-size: 14px;
+    }
+    button:hover { background: #005fcc; }
+    .btn-secondary { background: #666; }
+    .btn-secondary:hover { background: #444; }
+    #qrImage { width: 200px; height: 200px; }
+    #qrBox { text-align: center; margin-top: 10px; }
+    .small-text { font-size: 12px; color: #666; }
+  </style>
+</head>
+
+<body>
+<div class="wrapper">
+
+  <!-- ITEM VIEW -->
+  <div id="itemView" class="card hidden">
+    <h1 id="itemTitle">Item Details</h1>
+    <div id="itemContents"></div>
+    <p class="small-text" id="itemCodeText"></p>
+    <button class="btn-secondary" onclick="goToAdmin()">Go to Admin View</button>
+  </div>
+
+  <!-- ADMIN VIEW -->
+  <div id="adminView" class="card hidden">
+    <h1>Closet Mini Database</h1>
+
+    <div>
+      <h2>Add / Edit Item</h2>
+      <label>Item Code</label>
+      <input id="codeInput" placeholder="e.g. H001" />
+
+      <label>Name</label>
+      <input id="nameInput" placeholder="Black Hoodie" />
+
+      <label>Category</label>
+      <input id="categoryInput" placeholder="Hoodie, Dress, Jeans" />
+
+      <label>Size</label>
+      <input id="sizeInput" placeholder="S, M, 6, 28" />
+
+      <label>Color</label>
+      <input id="colorInput" placeholder="Black, Navy, Floral" />
+
+      <label>Notes</label>
+      <textarea id="notesInput" placeholder="Brand, fit, details"></textarea>
+
+      <button onclick="saveItem()">Save Item</button>
+    </div>
+
+    <h2 style="margin-top: 24px;">Generate QR Code</h2>
+
+    <label>Item Code for QR</label>
+    <input id="qrCodeInput" placeholder="H001" />
+
+    <button onclick="generateQRForCode()">Generate QR</button>
+
+    <div id="qrBox" class="hidden">
+      <p class="small-text">Scan this QR:</p>
+      <img id="qrImage" />
+      <a id="qrLink" href="#" target="_blank"></a>
+    </div>
+
+    <h2 style="margin-top: 24px;">All Items</h2>
+    <table>
+      <thead>
+      <tr>
+        <th>Code</th><th>Name</th><th>Category</th><th>Size</th><th>Color</th><th>QR</th>
+      </tr>
+      </thead>
+      <tbody id="itemsTableBody"></tbody>
+    </table>
+
+  </div>
+</div>
+
+<script>
+/* ================================
+   MINI DATABASE w/ LOCAL STORAGE
+================================ */
+
+const STORAGE_KEY = "CLOSET_DB_V1";
+
+let ITEMS = loadItems();
+
+// Load saved items or create blank object
+function loadItems() {
+  const saved = localStorage.getItem(STORAGE_KEY);
+  if (saved) return JSON.parse(saved);
+  return {};
+}
+
+// Save items permanently
+function saveToLocalStorage() {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(ITEMS));
+}
+
+/* ================================
+   URL HELPERS
+================================ */
+
+const BASE_URL = window.location.origin + window.location.pathname;
+
+function buildItemUrl(code) {
+  return BASE_URL + "?code=" + encodeURIComponent(code);
+}
+
+function getQueryParam(name) {
+  return new URLSearchParams(window.location.search).get(name);
+}
+
+/* ================================
+   ITEM VIEW
+================================ */
+
+function renderItemView(code) {
+  const item = ITEMS[code];
+
+  if (!item) {
+    document.getElementById("itemTitle").textContent = "Item Not Found";
+    document.getElementById("itemContents").innerHTML =
+      `<p>No item matches code <strong>${code}</strong>.</p>`;
+    show("itemView");
+    return;
+  }
+
+  document.getElementById("itemTitle").textContent = item.name;
+  document.getElementById("itemContents").innerHTML = `
+    <p><b>Code:</b> ${code}</p>
+    <p><b>Name:</b> ${item.name}</p>
+    <p><b>Category:</b> ${item.category}</p>
+    <p><b>Size:</b> ${item.size}</p>
+    <p><b>Color:</b> ${item.color}</p>
+    <p><b>Notes:</b> ${item.notes}</p>
+  `;
+  document.getElementById("itemCodeText").textContent =
+    "Viewing via QR: ?code=" + code;
+
+  show("itemView");
+}
+
+function goToAdmin() {
+  window.location = BASE_URL;
+}
+
+/* ================================
+   ADMIN MODE
+================================ */
+
+function saveItem() {
+  const code = document.getElementById("codeInput").value.trim();
+  if (!code) { alert("Enter an item code!"); return; }
+
+  ITEMS[code] = {
+    name: document.getElementById("nameInput").value.trim(),
+    category: document.getElementById("categoryInput").value.trim(),
+    size: document.getElementById("sizeInput").value.trim(),
+    color: document.getElementById("colorInput").value.trim(),
+    notes: document.getElementById("notesInput").value.trim(),
+  };
+
+  saveToLocalStorage();
+  renderItemsTable();
+
+  alert("Saved!");
+}
+
+function generateQRForCode() {
+  const code = document.getElementById("qrCodeInput").value.trim();
+  if (!code) { alert("Enter a code!"); return; }
+
+  const url = buildItemUrl(code);
+  const qrUrl =
+    "https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=" +
+    encodeURIComponent(url);
+
+  document.getElementById("qrImage").src = qrUrl;
+  const link = document.getElementById("qrLink");
+  link.href = url;
+  link.textContent = url;
+
+  show("qrBox");
+}
+
+function renderItemsTable() {
+  const tbody = document.getElementById("itemsTableBody");
+  tbody.innerHTML = "";
+
+  Object.keys(ITEMS).sort().forEach(code => {
+    const item = ITEMS[code];
+    const row = document.createElement("tr");
+
+    row.innerHTML = `
+      <td>${code}</td>
+      <td>${item.name}</td>
+      <td>${item.category}</td>
+      <td>${item.size}</td>
+      <td>${item.color}</td>
+      <td><button onclick="qrDirect('${code}')">QR</button></td>
+    `;
+
+    row.addEventListener("click", e => {
+      if (e.target.tagName === "BUTTON") return;
+      loadIntoForm(code);
+    });
+
+    tbody.appendChild(row);
+  });
+}
+
+function qrDirect(code) {
+  document.getElementById("qrCodeInput").value = code;
+  generateQRForCode();
+}
+
+function loadIntoForm(code) {
+  const item = ITEMS[code];
+  document.getElementById("codeInput").value = code;
+  document.getElementById("nameInput").value = item.name;
+  document.getElementById("categoryInput").value = item.category;
+  document.getElementById("sizeInput").value = item.size;
+  document.getElementById("colorInput").value = item.color;
+  document.getElementById("notesInput").value = item.notes;
+}
+
+/* ================================
+   UTILS + INIT
+================================ */
+
+function show(id) {
+  document.getElementById(id).classList.remove("hidden");
+}
+function hide(id) {
+  document.getElementById(id).classList.add("hidden");
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+  const code = getQueryParam("code");
+
+  if (code) {
+    renderItemView(code);
+  } else {
+    show("adminView");
+    renderItemsTable();
+  }
+});
+</script>
+
+</body>
+</html>
